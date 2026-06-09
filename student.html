@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Classroom Pro - Exam Portal</title>
+    <style>
+        :root { --bg-p: #0a0a0c; --bg-s: #141419; --bg-c: #1d1d24; --accent: #ff3333; --txt: #f5f5f7; --border: #2c2c35; }
+        * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI', sans-serif; }
+        body { background: var(--bg-p); color: var(--txt); display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px; }
+        .portal-box { background: var(--bg-s); border: 1px solid var(--border); padding: 30px; border-radius: 16px; width: 100%; max-width: 550px; }
+        input, .btn { width: 100%; padding: 14px; margin-top: 15px; border-radius: 8px; border: none; font-size: 1rem; }
+        input { background: var(--bg-c); border: 1px solid var(--border); color: white; outline: none; }
+        input:focus { border-color: var(--accent); }
+        .btn { background: var(--accent); color: white; font-weight: bold; cursor: pointer; }
+        .choice-btn { background: var(--bg-c); border: 1px solid var(--border); text-align: left; padding: 15px; border-radius: 8px; color: white; width: 100%; margin-top: 10px; cursor: pointer; }
+        .choice-btn.active { border-color: var(--accent); background: rgba(255,51,51,0.1); }
+    </style>
+</head>
+<body>
+<div class="portal-box" id="authGateway">
+    <h2 style="text-align:center; margin-bottom:10px;">Portal <span>Authentication</span></h2>
+    <input type="text" id="cloudRoute" value="wss://smart-classroom-backend-83gw.onrender.com">
+    <input type="text" id="targetRoom" placeholder="Enter Dynamic Room ID" style="text-transform:uppercase">
+    <input type="text" id="studentHandle" placeholder="Enter Full Candidate Name">
+    <button class="btn" onclick="authenticateStudentPortal()">Join Test Session</button>
+</div>
+
+<div class="portal-box" id="testDeck" style="display:none">
+    <div style="display:flex; justify-content:between; margin-bottom:15px; font-weight:bold;">
+        <span id="clock">15:00</span>
+    </div>
+    <p id="qContainer" style="font-size:1.1rem; line-height:1.5; margin-bottom:20px;"></p>
+    <div id="optionsDeck"></div>
+    <button class="btn" style="background:#00e676; margin-top:25px;" onclick="commitFinalExamPayload()">Commit Complete Exam</button>
+</div>
+
+<script>
+    let wsSession;
+    function authenticateStudentPortal() {
+        const r = document.getElementById('cloudRoute').value;
+        const rm = document.getElementById('targetRoom').value.toUpperCase();
+        const n = document.getElementById('studentHandle').value;
+
+        if(!rm || !n) { alert("Missing Identification Inputs."); return; }
+        
+        wsSession = new WebSocket(r);
+        wsSession.onopen = () => {
+            wsSession.send(JSON.stringify({ type: "STUDENT_REGISTER", room: rm, studentName: n, deviceId: "WEB_PORTAL" }));
+            document.getElementById('authGateway').style.display = 'none';
+            document.getElementById('testDeck').style.display = 'block';
+            parseExamPayload();
+        };
+        wsSession.onmessage = (e) => {
+            const frame = JSON.parse(e.data);
+            if(frame.type === "TIMER_SYNC") document.getElementById('clock').innerText = frame.timeLeft;
+        };
+    }
+
+    function parseExamPayload() {
+        document.getElementById('qContainer').innerText = "Q1: What structural paradigm mitigates single points of failure across cloud runtime infrastructure?";
+        const deck = document.getElementById('optionsDeck');
+        const opts = ["Static Cache Shunts", "Asynchronous Load Balanced Clustering", "Sequential Monolithic Logic Paths", "Isolated Memory Arrays"];
+        deck.innerHTML = "";
+        opts.forEach((o, i) => {
+            deck.innerHTML += `<button class="choice-btn" id="opt_${i}" onclick="selectIndexedAnswer(${i})">${String.fromCharCode(65+i)}) ${o}</button>`;
+        });
+    }
+
+    function selectIndexedAnswer(idx) {
+        document.querySelectorAll('.choice-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(`opt_${idx}`).classList.add('active');
+        wsSession.send(JSON.stringify({ type: "STUDENT_ANSWER", index: 0, selected: idx }));
+    }
+
+    function commitFinalExamPayload() {
+        wsSession.send(JSON.stringify({ type: "STUDENT_SUBMIT" }));
+        alert("Exam Data Dispatched. Portal Clear.");
+        window.location.reload();
+    }
+</script>
+</body>
+</html>
